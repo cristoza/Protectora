@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
 
 from core import accounts, evaluations, knowledge
+from core.ratelimit import limiter
 from core.image_stressor import ImageStressor
 from core.metadata_reader import MetadataReader
 from core.publication_advisor import advise, estimate_jpeg_quality, is_lossy
@@ -20,6 +21,8 @@ from core.metadata_writer import EXT, MIME, default_copyright, write_metadata
 from core.resistance_suite import build_transforms, run_suite
 
 MAX_BYTES = 25 * 1024 * 1024
+# Envíos anónimos al estudio por IP y hora: holgado para un aula entera detrás de una misma IP.
+STUDY_LIMIT = 300
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}
 
 app = FastAPI(title="Auditoría anti-scraping API", version="0.1.0")
@@ -44,6 +47,16 @@ def _live_cloak() -> bool:
 async def database_unavailable(request: Request, exc: psycopg.OperationalError):
     # Solo las cuentas usan Postgres: el resto de la app sigue funcionando sin él.
     return JSONResponse(status_code=503, content={"detail": "Las cuentas no están disponibles: no hay conexión con la base de datos."})
+
+
+@app.exception_handler(Image.DecompressionBombError)
+async def image_too_large(request: Request, exc: Image.DecompressionBombError):
+    # Pocos bytes pueden esconder una imagen de miles de millones de píxeles: se rechaza en lugar de dar un 500.
+    return JSONResponse(status_code=413, content={"detail": "La imagen tiene demasiados píxeles para procesarla."})
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "desconocida"
 
 
 @app.get("/api/health")
@@ -259,7 +272,8 @@ class Evaluation(BaseModel):
 
 
 @app.post("/api/evaluations", status_code=201)
-def create_evaluation(body: Evaluation):
+def create_evaluation(body: Evaluation, request: Request):
+    limiter.hit(f"study:{_client_ip(request)}", STUDY_LIMIT, 3600)
     """Guarda una evaluación anónima (SUS y comprensión) y devuelve la puntuación SUS."""
     comprehension = {k: v.model_dump() for k, v in body.comprehension.items()}
     try:
@@ -320,7 +334,8 @@ def get_knowledge_test(phase: KnowledgePhase):
 
 
 @app.post("/api/knowledge/{phase}", status_code=201)
-def submit_knowledge_test(phase: KnowledgePhase, body: KnowledgeSubmission):
+def submit_knowledge_test(phase: KnowledgePhase, body: KnowledgeSubmission, request: Request):
+    limiter.hit(f"study:{_client_ip(request)}", STUDY_LIMIT, 3600)
     """Corrige en el servidor, guarda de forma anónima y devuelve el resultado (y la comparación en la final)."""
     try:
         return knowledge.submit(phase, body.participant_code, body.answers, body.self_efficacy, body.profile)
@@ -364,7 +379,8 @@ def current_user(ev_session: Optional[str] = Cookie(None)) -> Dict[str, object]:
 
 
 @app.post("/api/auth/register", status_code=201)
-def register(body: Credentials, response: Response):
+def register(body: Credentials, response: Response, request: Request):
+    limiter.hit(f"register:{_client_ip(request)}", 5, 3600)
     try:
         user = accounts.create_user(body.username, body.password)
     except accounts.UsernameTaken:
@@ -373,7 +389,10 @@ def register(body: Credentials, response: Response):
 
 
 @app.post("/api/auth/login")
-def login(body: Credentials, response: Response):
+def login(body: Credentials, response: Response, request: Request):
+    ip = _client_ip(request)
+    limiter.hit(f"login:{ip}:{body.username}", 10, 900)
+    limiter.hit(f"login:{ip}", 50, 900)
     user = accounts.authenticate(body.username, body.password)
     if user is None:
         raise HTTPException(401, "Usuario o contraseña incorrectos.")
@@ -539,6 +558,8 @@ async def save_image(
         return accounts.add_image(user["id"], section, kind, filename, tmp_path, audit_result, project_id)
     except accounts.ProjectNotFound:
         raise HTTPException(404, "No se encontró el proyecto.")
+    except accounts.QuotaExceeded:
+        raise HTTPException(413, "Tu cuenta alcanzó el límite de almacenamiento. Borra imágenes para guardar más.")
     except (UnidentifiedImageError, OSError):
         raise HTTPException(422, "No se pudo leer el archivo como imagen válida.")
     finally:

@@ -99,14 +99,14 @@ export default function LabView({ lab, onProjects, onLogin }) {
 
       <div className="mt-12">
         <ProtectionLab
-          identity={lab.identity} setIdentity={lab.setIdentity} protection={lab.protection} setProtection={lab.setProtection}
+          defaultFile={source?.file} identity={lab.identity} setIdentity={lab.setIdentity} protection={lab.protection} setProtection={lab.setProtection}
         />
       </div>
       <div className="mt-10">
-        <StressSimulator settings={lab.stress} setSettings={lab.setStress} />
+        <StressSimulator defaultFile={source?.file} settings={lab.stress} setSettings={lab.setStress} />
       </div>
       <div className="mt-10">
-        <ResistanceTable />
+        <ResistanceTable defaultFile={source?.file} />
       </div>
 
       <div className="mt-12">

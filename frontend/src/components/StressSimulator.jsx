@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import useAdoptFile from '../lib/useAdoptFile.js'
 import { UploadSimple } from '@phosphor-icons/react'
 
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
@@ -26,7 +27,7 @@ function Slider({ id, label, hint, value, min, max, step, onChange, display }) {
 }
 
 // Módulo 3: reenvía la imagen al backend con compresión y reducción, como lo haría una plataforma.
-export default function StressSimulator({ settings, setSettings }) {
+export default function StressSimulator({ defaultFile, settings, setSettings }) {
   const inputRef = useRef(null)
   const [file, setFile] = useState(null)
   const [originalUrl, setOriginalUrl] = useState(null)
@@ -88,6 +89,9 @@ export default function StressSimulator({ settings, setSettings }) {
     })
     setFile(f)
   }
+
+  // La imagen ya subida en otra herramienta se usa aquí sin pedirla de nuevo.
+  useAdoptFile(defaultFile, pick)
 
   return (
     <div className="card p-5 sm:p-6">

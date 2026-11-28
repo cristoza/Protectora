@@ -132,7 +132,7 @@ export default function OverviewStep({ onStart, onSelect, onDiagnostic, diagnost
             <motion.li key={s.id} {...item}>
               <motion.button
                 type="button"
-                onClick={() => onSelect(s.layer)}
+                onClick={() => onSelect(s.id)}
                 onPointerMove={spotlight}
                 whileHover={{ y: -6 }}
                 whileTap={{ scale: 0.98 }}

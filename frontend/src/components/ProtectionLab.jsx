@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import useAdoptFile from '../lib/useAdoptFile.js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowsHorizontal, Brain, DownloadSimple, Drop, Eye, ImageSquare, ShieldCheck, Sparkle, Stamp, Trophy, UploadSimple, X } from '@phosphor-icons/react'
 import { EASE, SPRING } from '../lib/motion.js'
@@ -155,7 +156,7 @@ function Segmented({ name, label, options, value, onChange, disabled }) {
 
 // Protección tipo Glaze calculada en el backend contra el VAE de Stable Diffusion,
 // comparada con una marca de agua visible usando las mismas métricas.
-export default function ProtectionLab({ onProtected, onSigned, identity, setIdentity, protection, setProtection }) {
+export default function ProtectionLab({ defaultFile, onProtected, onSigned, identity, setIdentity, protection, setProtection }) {
   const reduce = useReducedMotion()
   const inputRef = useRef(null)
   const ctrlRef = useRef(null)
@@ -226,6 +227,9 @@ export default function ProtectionLab({ onProtected, onSigned, identity, setIden
     })
     setFile(f)
   }
+
+  // La imagen ya subida en otra herramienta se usa aquí sin pedirla de nuevo (solo con el cloak en vivo).
+  useAdoptFile(live === true ? defaultFile : null, pick)
 
   const run = async () => {
     const ctrl = new AbortController()

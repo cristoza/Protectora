@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ArrowLeft, ArrowRight, BookOpenText, Flask, FolderSimple } from '@phosphor-icons/react'
+import { ArrowLeft, ArrowRight, BookOpenText, Flask, FolderSimple, Lock } from '@phosphor-icons/react'
 import { EASE, SPRING } from './lib/motion.js'
 import usePublicationAdvice from './lib/usePublicationAdvice.js'
 import useLabProject from './lib/useLabProject.js'
@@ -24,7 +24,8 @@ import SummaryStep from './components/steps/SummaryStep.jsx'
 import EvaluationFlow from './components/EvaluationFlow.jsx'
 import PedagogyView from './components/PedagogyView.jsx'
 import KnowledgeTest from './components/KnowledgeTest.jsx'
-import { useParticipantCode } from './lib/participant.js'
+import { loadLocalProgress, saveLocalProgress, loadLabUnlocked, saveLabUnlocked } from './lib/localProgress.js'
+import { loadKnowledge, saveKnowledge, useParticipantCode } from './lib/participant.js'
 
 const SECTIONS = [
   { id: 'aprendizaje', label: 'Aprendizaje', icon: BookOpenText },
@@ -34,20 +35,22 @@ const SECTIONS = [
 
 export default function App() {
   const reduce = useReducedMotion()
-  const [index, setIndex] = useState(0)
+  // Recorrido de esta pestaña (sin cuenta): sobrevive a recargar.
+  const [local] = useState(loadLocalProgress)
+  const [index, setIndex] = useState(Math.min(local.index ?? 0, STEPS.length - 1))
   const [dir, setDir] = useState(1)
-  const [audit, setAudit] = useState(null)
-  const [perturbed, setPerturbed] = useState(false)
+  const [audit, setAudit] = useState(local.audit ?? null)
+  const [perturbed, setPerturbed] = useState(local.perturbed ?? false)
   // Imagen subida en la capa 1 y su auditoría original (antes de firmarla).
   const [source, setSource] = useState(null)
   // Se generó una versión con perturbación en el laboratorio de la capa 3.
-  const [cloaked, setCloaked] = useState(false)
+  const [cloaked, setCloaked] = useState(local.cloaked ?? false)
   // Datos de firma compartidos entre la capa 1 y la versión protegida de la capa 3.
-  const [identity, setIdentity] = useState(DEFAULT_IDENTITY)
+  const [identity, setIdentity] = useState(local.identity ?? DEFAULT_IDENTITY)
   // Ajustes del laboratorio de perturbación y del simulador de estrés de la capa 3.
-  const [protection, setProtection] = useState(DEFAULT_PROTECTION)
-  const [stress, setStress] = useState(DEFAULT_STRESS)
-  const [checks, setChecks] = useState({})
+  const [protection, setProtection] = useState(local.protection ?? DEFAULT_PROTECTION)
+  const [stress, setStress] = useState(local.stress ?? DEFAULT_STRESS)
+  const [checks, setChecks] = useState(local.checks ?? {})
   // Archivo vigente: el subido en la capa 1 o su última versión firmada.
   const [current, setCurrent] = useState(null)
   const publication = usePublicationAdvice(current)
@@ -56,7 +59,7 @@ export default function App() {
   const [aside, setAside] = useState(null)
   // Código anónimo de esta pestaña y resultados de conocimientos ya enviados; nada de esto se guarda en la cuenta.
   const participantCode = useParticipantCode()
-  const [knowledge, setKnowledge] = useState({})
+  const [knowledge, setKnowledge] = useState(loadKnowledge)
   const mounted = useRef(false)
   // Aprendizaje es el recorrido guiado; Laboratorio, las herramientas sueltas; Proyectos, el trabajo guardado del Laboratorio.
   const [section, setSection] = useState('aprendizaje')
@@ -67,6 +70,12 @@ export default function App() {
   // para no pisar lo guardado con el estado vacío.
   const [progressFor, setProgressFor] = useState(null)
   const user = account.user
+  // Laboratorio y Proyectos se abren al llegar al resumen del recorrido de Aprendizaje (se recuerda en esta pestaña).
+  const atSummary = index === STEPS.length - 1
+  const labUnlocked = atSummary || loadLabUnlocked()
+  useEffect(() => {
+    if (atSummary) saveLabUnlocked()
+  }, [atSummary])
 
   const state = { audit, perturbed, cloaked, checks, advice: publication.advice }
   const step = STEPS[index]
@@ -122,8 +131,13 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [user, progressFor, index, perturbed, cloaked, checks, identity, protection, stress, audit])
 
+  // Sin sesión, cada cambio se guarda en la pestaña. Con sesión lo guarda la cuenta (efecto anterior).
+  useEffect(() => {
+    if (!user) saveLocalProgress({ index, perturbed, cloaked, checks, identity, protection, stress, audit })
+  }, [user, index, perturbed, cloaked, checks, identity, protection, stress, audit])
+
   const views = {
-    mapa: <OverviewStep onStart={() => goTo(1)} onSelect={goTo} onDiagnostic={() => setAside('diagnostico')} diagnosticDone={Boolean(knowledge.diagnostico)} />,
+    mapa: <OverviewStep onStart={() => goTo('metadatos')} onSelect={goTo} onDiagnostic={() => setAside('diagnostico')} diagnosticDone={Boolean(knowledge.diagnostico)} />,
     aprende: <LiteracyStep goTo={goTo} />,
     metadatos: (
       <MetadataStep
@@ -138,6 +152,7 @@ export default function App() {
     exclusion: <ExclusionStep audit={audit} goTo={goTo} />,
     perturbacion: (
       <PerturbationStep
+        file={current}
         perturbed={perturbed}
         setPerturbed={setPerturbed}
         cloaked={cloaked}
@@ -184,19 +199,30 @@ export default function App() {
             <span className="hidden text-lg font-semibold tracking-tight sm:inline">Escudo Visual</span>
           </button>
           <nav aria-label="Secciones" className="flex gap-1 rounded-full bg-raised p-1">
-            {SECTIONS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                aria-current={section === s.id ? 'page' : undefined}
-                onClick={() => { setAside(null); setSection(s.id) }}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                  section === s.id ? 'bg-white text-ink shadow' : 'text-muted hover:text-ink'
-                }`}
-              >
-                <s.icon size={16} weight={section === s.id ? 'fill' : 'regular'} aria-hidden="true" /> {s.label}
-              </button>
-            ))}
+            {SECTIONS.map((s) => {
+              const locked = s.id !== 'aprendizaje' && !labUnlocked
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-current={section === s.id ? 'page' : undefined}
+                  aria-disabled={locked || undefined}
+                  title={locked ? 'Se desbloquea al llegar al resumen del recorrido de Aprendizaje' : undefined}
+                  onClick={() => { if (locked) return; setAside(null); setSection(s.id) }}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                    locked ? 'cursor-not-allowed text-muted/60' : section === s.id ? 'bg-white text-ink shadow' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <s.icon size={16} weight={section === s.id ? 'fill' : 'regular'} aria-hidden="true" /> {s.label}
+                  {locked && (
+                    <>
+                      <Lock size={14} weight="fill" aria-hidden="true" />
+                      <span className="sr-only">(bloqueado: completa primero el recorrido de Aprendizaje hasta el resumen)</span>
+                    </>
+                  )}
+                </button>
+              )
+            })}
           </nav>
           <div className="flex items-center gap-3">
           {learning && (
@@ -249,15 +275,19 @@ export default function App() {
               phase={aside}
               code={participantCode}
               previous={knowledge[aside] ?? null}
-              onDone={(result) => setKnowledge((k) => ({ ...k, [aside]: result }))}
+              onDone={(result) => setKnowledge((k) => {
+                const next = { ...k, [aside]: result }
+                saveKnowledge(next)
+                return next
+              })}
               onExit={() => setAside(null)}
               goTo={goTo}
             />
           ) : aside === 'pedagogia' ? (
             <PedagogyView onExit={() => setAside(null)} />
-          ) : section === 'laboratorio' ? (
+          ) : section === 'laboratorio' && labUnlocked ? (
             <LabView lab={lab} onProjects={() => setSection('proyectos')} onLogin={() => setAccountOpen(true)} />
-          ) : section === 'proyectos' ? (
+          ) : section === 'proyectos' && labUnlocked ? (
             <ProjectsView lab={lab} onGoLab={() => setSection('laboratorio')} onLogin={() => setAccountOpen(true)} />
           ) : (
           <>
@@ -298,7 +328,7 @@ export default function App() {
             <span className="relative inline-flex h-2 w-2 rounded-full bg-risk-low" />
           </span>
           Sin cuenta, tu imagen se analiza en un archivo temporal que se elimina al terminar. Con cuenta, solo se guarda lo
-          que eliges guardar (con un proyecto abierto en el Laboratorio, también la imagen que subes), y puedes borrarlo cuando quieras.
+          que eliges guardar (con un proyecto abierto en el Laboratorio, también la imagen que subes), y puedes borrarlo cuando quieras. Tus ajustes y la última auditoría se recuerdan solo en esta pestaña del navegador, no en el servidor, y se pierden al cerrarla.
         </p>
         <p className="mx-auto mt-3 flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-4 text-sm">
           {aside !== 'evaluacion' && (

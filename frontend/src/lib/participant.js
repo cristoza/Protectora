@@ -27,3 +27,21 @@ export function useParticipantCode() {
   })
   return code
 }
+
+const RESULTS_KEY = 'ev_knowledge'
+
+// Resultados de conocimientos ya enviados (diagnóstico y final), en esta pestaña. Sin esto, recargar
+// obligaría a repetir una prueba que el servidor ya registró y rechazaría con 409.
+export function loadKnowledge() {
+  try {
+    return JSON.parse(sessionStorage.getItem(RESULTS_KEY)) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveKnowledge(results) {
+  try {
+    sessionStorage.setItem(RESULTS_KEY, JSON.stringify(results))
+  } catch { /* almacenamiento bloqueado: los resultados quedan solo en memoria */ }
+}
