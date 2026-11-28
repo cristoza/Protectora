@@ -6,8 +6,10 @@ import { KNOWLEDGE_CONSENT, PHASE_TEXT } from '../data/knowledge.js'
 import { areaResults } from '../data/addie.js'
 import { stepById } from '../data/layers.js'
 import Choice from './Choice.jsx'
+import { LikertScale, SurveyActions, SurveyQuestion, SurveySteps } from './Survey.jsx'
 
 const STAGES = ['consent', 'questions', 'confidence', 'result']
+const STAGE_LABELS = ['Presentación', 'Preguntas', 'Confianza y perfil']
 
 function connectionError(e) {
   return e.message === 'Failed to fetch'
@@ -108,10 +110,11 @@ export default function KnowledgeTest({ phase, code, previous, onExit, onDone, g
       transition={{ duration: 0.4, ease: EASE }}
       className="max-w-3xl"
     >
-      <p className="num text-sm text-muted">{text.eyebrow} · {Math.min(step + 1, 3)} de 3</p>
+      <p className="text-sm font-medium text-accent">{text.eyebrow}</p>
       <h2 id="knowledge-title" tabIndex={-1} className="mt-1 text-3xl font-bold tracking-tight outline-none sm:text-4xl">
         {stage === 'result' ? 'Tus resultados' : text.title}
       </h2>
+      <SurveySteps labels={STAGE_LABELS} current={step} />
 
       {instrument && !instrument.validated && stage !== 'result' && (
         <p role="note" className="mt-4 flex items-start gap-2 rounded-ctl border border-risk-mid/40 bg-risk-mid/5 p-3 text-sm">
@@ -139,96 +142,81 @@ export default function KnowledgeTest({ phase, code, previous, onExit, onDone, g
       {stage === 'questions' && (
         <>
           <p className="mt-3 max-w-[60ch] text-muted">{instrument.instructions}</p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-6 space-y-4">
             {questions.map((q, i) => (
-              <li key={q.id} className="card p-5">
-                <fieldset>
-                  <legend className="font-medium">
-                    <span className="num mr-2 text-muted">{i + 1}.</span>{q.question}
-                  </legend>
-                  <div className="mt-3 grid gap-2">
-                    {q.options.map((o) => (
-                      <Choice key={o.id} name={`k-${q.id}`} value={o.id} checked={answers[q.id] === o.id}
-                        onChange={() => setAnswers({ ...answers, [q.id]: o.id })}>
-                        {o.text}
-                      </Choice>
-                    ))}
-                  </div>
-                </fieldset>
-              </li>
+              <SurveyQuestion key={q.id} index={i + 1} legend={q.question}>
+                <div className="grid gap-2">
+                  {q.options.map((o) => (
+                    <Choice key={o.id} name={`k-${q.id}`} value={o.id} checked={answers[q.id] === o.id}
+                      onChange={() => setAnswers({ ...answers, [q.id]: o.id })}>
+                      {o.text}
+                    </Choice>
+                  ))}
+                </div>
+              </SurveyQuestion>
             ))}
           </ol>
-          <p className="num mt-4 text-sm text-muted" aria-live="polite">
-            {Object.keys(answers).length} de {questions.length} respondidas
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
+          <SurveyActions answered={Object.keys(answers).length} total={questions.length}>
             <button type="button" className="btn btn-quiet" onClick={() => setStage('consent')}>
               <ArrowLeft size={16} aria-hidden="true" /> Atrás
             </button>
             <button type="button" className="btn btn-primary" disabled={!questionsDone} onClick={() => setStage('confidence')}>
               Continuar <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </div>
+          </SurveyActions>
         </>
       )}
 
       {stage === 'confidence' && (
         <>
           <p className="mt-3 max-w-[60ch] text-muted">¿Qué tan de acuerdo estás con cada afirmación sobre lo que sabes hacer?</p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-6 space-y-4">
             {items.map((item, i) => (
-              <li key={item.id} className="card p-5">
-                <fieldset>
-                  <legend className="font-medium">
-                    <span className="num mr-2 text-muted">{i + 1}.</span>{item.text}
-                  </legend>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-5">
-                    {instrument.self_efficacy.scale.map((s) => (
-                      <Choice key={s.value} name={`ae-${item.id}`} value={s.value} checked={efficacy[item.id] === s.value}
-                        onChange={() => setEfficacy({ ...efficacy, [item.id]: s.value })}>
-                        <span className="num font-semibold">{s.value}</span> <span className="text-muted">{s.label}</span>
-                      </Choice>
-                    ))}
-                  </div>
-                </fieldset>
-              </li>
+              <SurveyQuestion key={item.id} index={i + 1} legend={item.text}>
+                <LikertScale
+                  name={`ae-${item.id}`}
+                  scale={instrument.self_efficacy.scale}
+                  value={efficacy[item.id]}
+                  onChange={(value) => setEfficacy({ ...efficacy, [item.id]: value })}
+                />
+              </SurveyQuestion>
             ))}
           </ol>
 
           {instrument.profile.length > 0 && (
             <>
-              <h3 className="mt-10 text-xl font-semibold">Sobre tu práctica (opcional)</h3>
-              <p className="mt-1 max-w-[60ch] text-sm text-muted">Puedes dejarlas en blanco. Sirven para comparar grupos amplios, nunca personas.</p>
-              <ol className="mt-4 space-y-5">
-                {instrument.profile.map((p) => (
-                  <li key={p.id} className="card p-5">
-                    <fieldset>
-                      <legend className="font-medium">{p.question}</legend>
-                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                        {p.options.map((o) => (
-                          <Choice key={o.id} name={`p-${p.id}`} value={o.id} type={p.multiple ? 'checkbox' : 'radio'}
-                            checked={p.multiple ? (profile[p.id] ?? []).includes(o.id) : profile[p.id] === o.id}
-                            onChange={() => (p.multiple ? toggleMulti(p.id, o.id) : setProfile({ ...profile, [p.id]: o.id }))}>
-                            {o.text}
-                          </Choice>
-                        ))}
-                      </div>
-                    </fieldset>
-                  </li>
+              <div className="mt-12 border-t border-line pt-8">
+                <h3 className="text-xl font-semibold">Sobre tu práctica <span className="font-normal text-muted">(opcional)</span></h3>
+                <p className="mt-1 max-w-[60ch] text-sm text-muted">Puedes dejarlas en blanco. Sirven para comparar grupos amplios, nunca personas.</p>
+              </div>
+              <ol className="mt-5 space-y-4">
+                {instrument.profile.map((p, i) => (
+                  <SurveyQuestion key={p.id} index={String.fromCharCode(65 + i)} legend={p.question}>
+                    {p.multiple && <p className="-mt-1 mb-3 text-xs text-muted">Puedes marcar varias.</p>}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {p.options.map((o) => (
+                        <Choice key={o.id} name={`p-${p.id}`} value={o.id} type={p.multiple ? 'checkbox' : 'radio'}
+                          checked={p.multiple ? (profile[p.id] ?? []).includes(o.id) : profile[p.id] === o.id}
+                          onChange={() => (p.multiple ? toggleMulti(p.id, o.id) : setProfile({ ...profile, [p.id]: o.id }))}>
+                          {o.text}
+                        </Choice>
+                      ))}
+                    </div>
+                  </SurveyQuestion>
                 ))}
               </ol>
             </>
           )}
 
           {error && <p role="alert" className="mt-4 text-sm text-risk-high">{error}</p>}
-          <div className="mt-6 flex flex-wrap gap-3">
+          <SurveyActions answered={Object.keys(efficacy).length} total={items.length}>
             <button type="button" className="btn btn-quiet" onClick={() => setStage('questions')}>
               <ArrowLeft size={16} aria-hidden="true" /> Atrás
             </button>
             <button type="button" className="btn btn-primary" disabled={!efficacyDone || sending} onClick={submit}>
               <PaperPlaneTilt size={16} aria-hidden="true" /> {sending ? 'Enviando' : 'Enviar respuestas'}
             </button>
-          </div>
+          </SurveyActions>
         </>
       )}
 

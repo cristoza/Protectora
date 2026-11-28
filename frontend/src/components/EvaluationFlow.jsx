@@ -5,8 +5,10 @@ import { EASE } from '../lib/motion.js'
 import { CONSENT, CONTACT, SUS } from '../data/evaluation.js'
 import comprehension from '../data/comprehension.json'
 import Choice from './Choice.jsx'
+import { LikertScale, SurveyActions, SurveyQuestion, SurveySteps } from './Survey.jsx'
 
 const STAGES = ['consent', 'sus', 'comprehension', 'thanks']
+const STAGE_LABELS = ['Consentimiento', 'Facilidad de uso', 'Comprensión']
 
 // `code` es el código anónimo de la sesión (lib/participant.js), compartido con la evaluación de conocimientos.
 export default function EvaluationFlow({ code, onExit }) {
@@ -72,10 +74,11 @@ export default function EvaluationFlow({ code, onExit }) {
       transition={{ duration: 0.4, ease: EASE }}
       className="max-w-3xl"
     >
-      <p className="num text-sm text-muted">Evaluación · {Math.min(step + 1, 3)} de 3</p>
+      <p className="text-sm font-medium text-accent">Evaluación de la guía</p>
       <h2 id="eval-title" tabIndex={-1} className="mt-1 text-3xl font-bold tracking-tight outline-none sm:text-4xl">
         {titles[stage]}
       </h2>
+      <SurveySteps labels={STAGE_LABELS} current={step} />
 
       {!SUS.verified && stage !== 'thanks' && (
         <p role="note" className="mt-4 flex items-start gap-2 rounded-ctl border border-risk-mid/40 bg-risk-mid/5 p-3 text-sm">
@@ -105,78 +108,61 @@ export default function EvaluationFlow({ code, onExit }) {
           <p className="mt-3 max-w-[60ch] text-muted">
             Indica qué tan de acuerdo estás con cada afirmación sobre Escudo Visual. Responde con tu primera impresión.
           </p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-6 space-y-4">
             {SUS.items.map((text, i) => (
-              <li key={text} className="card p-5">
-                <fieldset>
-                  <legend className="font-medium">
-                    <span className="num mr-2 text-muted">{i + 1}.</span>{text}
-                  </legend>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-5">
-                    {SUS.scale.map((s) => (
-                      <Choice
-                        key={s.value}
-                        name={`sus-${i}`}
-                        value={s.value}
-                        checked={sus[i] === s.value}
-                        onChange={() => setSus(sus.map((v, j) => (j === i ? s.value : v)))}
-                      >
-                        <span className="num font-semibold">{s.value}</span> <span className="text-muted">{s.label}</span>
-                      </Choice>
-                    ))}
-                  </div>
-                </fieldset>
-              </li>
+              <SurveyQuestion key={text} index={i + 1} legend={text}>
+                <LikertScale
+                  name={`sus-${i}`}
+                  scale={SUS.scale}
+                  value={sus[i]}
+                  onChange={(value) => setSus(sus.map((v, j) => (j === i ? value : v)))}
+                />
+              </SurveyQuestion>
             ))}
           </ol>
           <p className="mt-4 text-xs text-muted">Escala: {SUS.citation}</p>
-          <div className="mt-6 flex flex-wrap gap-3">
+          <SurveyActions answered={sus.filter((v) => v !== null).length} total={sus.length}>
             <button type="button" className="btn btn-quiet" onClick={() => setStage('consent')}>
               <ArrowLeft size={16} aria-hidden="true" /> Atrás
             </button>
             <button type="button" className="btn btn-primary" disabled={!susDone} onClick={() => setStage('comprehension')}>
               Continuar <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </div>
+          </SurveyActions>
         </>
       )}
 
       {stage === 'comprehension' && (
         <>
           <p className="mt-3 max-w-[60ch] text-muted">Elige la respuesta que te parezca correcta. No hay penalización por equivocarte.</p>
-          <ol className="mt-6 space-y-5">
+          <ol className="mt-6 space-y-4">
             {questions.map((q, i) => (
-              <li key={q.id} className="card p-5">
-                <fieldset>
-                  <legend className="font-medium">
-                    <span className="num mr-2 text-muted">{i + 1}.</span>{q.question}
-                  </legend>
-                  <div className="mt-3 grid gap-2">
-                    {q.options.map((o) => (
-                      <Choice
-                        key={o.id}
-                        name={`q-${q.id}`}
-                        value={o.id}
-                        checked={answers[q.id] === o.id}
-                        onChange={() => setAnswers({ ...answers, [q.id]: o.id })}
-                      >
-                        {o.text}
-                      </Choice>
-                    ))}
-                  </div>
-                </fieldset>
-              </li>
+              <SurveyQuestion key={q.id} index={i + 1} legend={q.question}>
+                <div className="grid gap-2">
+                  {q.options.map((o) => (
+                    <Choice
+                      key={o.id}
+                      name={`q-${q.id}`}
+                      value={o.id}
+                      checked={answers[q.id] === o.id}
+                      onChange={() => setAnswers({ ...answers, [q.id]: o.id })}
+                    >
+                      {o.text}
+                    </Choice>
+                  ))}
+                </div>
+              </SurveyQuestion>
             ))}
           </ol>
           {error && <p role="alert" className="mt-4 text-sm text-risk-high">{error}</p>}
-          <div className="mt-6 flex flex-wrap gap-3">
+          <SurveyActions answered={questions.filter((q) => answers[q.id]).length} total={questions.length}>
             <button type="button" className="btn btn-quiet" onClick={() => setStage('sus')}>
               <ArrowLeft size={16} aria-hidden="true" /> Atrás
             </button>
             <button type="button" className="btn btn-primary" disabled={!compDone || sending} onClick={submit}>
               <PaperPlaneTilt size={16} aria-hidden="true" /> {sending ? 'Enviando' : 'Enviar respuestas'}
             </button>
-          </div>
+          </SurveyActions>
         </>
       )}
 

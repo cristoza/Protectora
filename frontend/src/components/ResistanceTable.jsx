@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import useAdoptFile from '../lib/useAdoptFile.js'
 import { CheckCircle, MinusCircle, Play, UploadSimple, XCircle } from '@phosphor-icons/react'
 
 const COLUMNS = [
@@ -31,7 +32,7 @@ const metaDetail = (m) =>
   ['exif', 'xmp', 'iptc'].filter((k) => m[k] !== 'no aplica').map((k) => `${k.toUpperCase()} ${m[k] === 'sobrevive' ? 'sí' : 'no'}`).join(' · ')
 
 // Suite de resistencia: qué protecciones conserva la imagen tras cada transformación habitual de la web.
-export default function ResistanceTable() {
+export default function ResistanceTable({ defaultFile }) {
   const inputRef = useRef(null)
   const ctrlRef = useRef(null)
   const [file, setFile] = useState(null)
@@ -41,6 +42,8 @@ export default function ResistanceTable() {
   const [error, setError] = useState(null)
 
   useEffect(() => () => ctrlRef.current?.abort(), [])
+  // La imagen ya subida en otra herramienta se usa aquí sin pedirla de nuevo.
+  useAdoptFile(defaultFile, (f) => { setFile(f); setResult(null) })
 
   const run = async () => {
     ctrlRef.current?.abort()

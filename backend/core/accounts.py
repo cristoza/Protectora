@@ -23,6 +23,9 @@ from core import db
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "uploads")
 SESSION_DAYS = 30
+# Tope de lo guardado por cuenta: sin él, una cuenta puede llenar el disco del servidor.
+MAX_USER_BYTES = 200 * 1024 * 1024
+MAX_USER_IMAGES = 200
 MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".tif": "image/tiff", ".tiff": "image/tiff"}
 
 # Iteraciones recomendadas por OWASP para PBKDF2-SHA256. hashlib.scrypt no existe en el Python 3.9 de macOS (LibreSSL).
@@ -34,6 +37,10 @@ class UsernameTaken(Exception):
 
 
 class ProjectNotFound(Exception):
+    pass
+
+
+class QuotaExceeded(Exception):
     pass
 
 
@@ -234,10 +241,14 @@ def add_image(
     Con `project_id`, la imagen se guarda en ese proyecto (ProjectNotFound si no es del usuario).
     """
     ext = os.path.splitext(src_path)[1].lower()
+    size = os.path.getsize(src_path)
+    with db.connect() as conn:
+        used = conn.execute("SELECT COALESCE(SUM(size_bytes), 0) AS bytes, COUNT(*) AS n FROM images WHERE user_id = %s", (user_id,)).fetchone()
+    if used["n"] >= MAX_USER_IMAGES or used["bytes"] + size > MAX_USER_BYTES:
+        raise QuotaExceeded()
     stored_name = uuid.uuid4().hex + ext
     os.makedirs(_user_dir(user_id), exist_ok=True)
     dest = os.path.join(_user_dir(user_id), stored_name)
-    size = os.path.getsize(src_path)
     shutil.move(src_path, dest)
     try:
         with db.connect() as conn:

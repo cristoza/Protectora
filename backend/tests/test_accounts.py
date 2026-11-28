@@ -210,3 +210,13 @@ def test_delete_account_removes_everything(jpeg_bytes, test_db):
     with db.connect() as conn:
         for table in ("users", "sessions", "progress", "projects", "images"):
             assert conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"] == 0
+
+
+def test_storage_quota(jpeg_bytes, monkeypatch, no_leftover_temp):
+    client = _client()
+    monkeypatch.setattr(accounts, "MAX_USER_IMAGES", 1)
+    assert _upload(client, jpeg_bytes).status_code == 201
+    res = _upload(client, jpeg_bytes)
+    assert res.status_code == 413
+    assert "límite de almacenamiento" in res.json()["detail"]
+    assert len(client.get("/api/images").json()["images"]) == 1

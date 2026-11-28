@@ -55,3 +55,10 @@ def no_leftover_temp(monkeypatch, tmp_path):
     monkeypatch.setattr(tempfile, "tempdir", str(temp_dir))
     yield temp_dir
     assert os.listdir(temp_dir) == [], "quedaron archivos temporales en disco"
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits():
+    from core.ratelimit import limiter
+
+    limiter.reset()

@@ -5,12 +5,14 @@ export const STEPS = [
   {
     id: 'mapa',
     badge: 'M',
+    kicker: 'Inicio',
     title: 'Mapa de capas',
     short: 'Visión general',
   },
   {
     id: 'aprende',
     badge: 'A',
+    kicker: 'Preparación',
     title: 'Cómo se usan tus imágenes',
     short: 'Conceptos clave',
     lead: 'Antes de proteger tu obra conviene saber cómo la recogen los modelos y qué puede hacer cada protección. Son siete ideas cortas.',
@@ -54,6 +56,7 @@ export const STEPS = [
   {
     id: 'resumen',
     badge: 'R',
+    kicker: 'Cierre',
     title: 'Resumen',
     short: 'Estado de tus capas',
   },
